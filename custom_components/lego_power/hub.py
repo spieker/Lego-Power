@@ -186,6 +186,33 @@ class LegoPowerHub:
                     disconnected_callback=self._handle_disconnect,
                     max_attempts=_CONNECT_ATTEMPTS,
                 )
+                if not self._has_hub_characteristic(client):
+                    # The services Home Assistant cached for this hub lack the
+                    # LEGO characteristic, so every command would fail with
+                    # "Characteristic ... was not found" although the link is
+                    # up. Drop the cache and connect again with a fresh
+                    # service discovery.
+                    _LOGGER.warning(
+                        "LEGO hub %s connected without its characteristic; "
+                        "clearing the service cache and reconnecting",
+                        self.address,
+                    )
+                    await client.clear_cache()
+                    await client.disconnect()
+                    client = await establish_connection(
+                        BleakClientWithServiceCache,
+                        ble_device,
+                        self.name,
+                        disconnected_callback=self._handle_disconnect,
+                        max_attempts=_CONNECT_ATTEMPTS,
+                        use_services_cache=False,
+                    )
+                    if not self._has_hub_characteristic(client):
+                        await client.disconnect()
+                        raise LegoPowerConnectionError(
+                            f"LEGO hub {self.address} does not expose its "
+                            "characteristic, even after a fresh discovery"
+                        )
             except (BleakError, asyncio.TimeoutError) as err:
                 raise LegoPowerConnectionError(
                     f"Could not connect to LEGO hub {self.address}: {err}"
@@ -228,6 +255,14 @@ class LegoPowerHub:
 
         _LOGGER.debug("Connected to LEGO hub %s (%s)", self.name, self.address)
         self._notify()
+
+    @staticmethod
+    def _has_hub_characteristic(client: BleakClientWithServiceCache) -> bool:
+        """Return True when the connected client knows the LEGO characteristic."""
+        return (
+            client.services.get_characteristic(LEGO_HUB_CHARACTERISTIC_UUID)
+            is not None
+        )
 
     async def async_connect_safe(self) -> None:
         """Attempt to connect, swallowing connection errors."""
