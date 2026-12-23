@@ -55,3 +55,28 @@ def stop_motor(port: int, *, brake: bool = False) -> bytes:
     """Build a command stopping the motor (coast by default, or brake)."""
     value = POWER_BRAKE if brake else POWER_FLOAT
     return _port_output(port, bytes([_signed_byte(value)]))
+
+
+# Hub Properties (message type 0x01), used to read the battery level.
+MSG_HUB_PROPERTIES = 0x01
+HUB_PROPERTY_BATTERY_VOLTAGE = 0x06  # Battery level in percent (uint8, 0-100).
+HUB_PROPERTY_OP_ENABLE_UPDATES = 0x02
+HUB_PROPERTY_OP_REQUEST_UPDATE = 0x05
+HUB_PROPERTY_OP_UPDATE = 0x06
+
+
+def hub_property(prop: int, operation: int) -> bytes:
+    """Build a Hub Properties message (enable updates, request update, ...)."""
+    return bytes([0x05, HUB_ID, MSG_HUB_PROPERTIES, prop & 0xFF, operation & 0xFF])
+
+
+def parse_battery(data: bytes) -> int | None:
+    """Return the battery level (0-100) from a hub notification, else None."""
+    if (
+        len(data) >= 6
+        and data[2] == MSG_HUB_PROPERTIES
+        and data[3] == HUB_PROPERTY_BATTERY_VOLTAGE
+        and data[4] == HUB_PROPERTY_OP_UPDATE
+    ):
+        return max(0, min(100, data[5]))
+    return None

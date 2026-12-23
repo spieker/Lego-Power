@@ -26,6 +26,7 @@ supports **multiple hubs**, each added as its own device.
 - 🔌 **Connection switch** — connect or disconnect the hub from Home Assistant.
 - 🏎️ **Speed control** — a live slider (1–100%); defaults to a gear-safe 50%.
 - 📶 **Connected** binary sensor — shows the live Bluetooth connection status.
+- 🔋 **Battery** sensor — the hub's own battery level in percent, updated whenever it changes.
 - ➕ **Multiple devices** — add as many hubs as you like, one config entry each.
 - 🔁 **Auto‑reconnect** — re‑establishes the link when the hub comes back in range.
 - 🎚️ **Live device controls** — motor port, direction (Reverse toggle) and
@@ -87,6 +88,7 @@ That's the only setup question. Everything else is a **live control on the devic
 | **Motor port** (number) | Hub port the motor is on (**A=0, B=1, C=2, D=3**). |
 | **Connection** (switch) | Connect / disconnect the hub. |
 | **Connected** (binary sensor) | Live Bluetooth connection status. |
+| **Battery** (sensor) | Battery level reported by the hub (Hub Property 0x06), in percent. Unavailable while disconnected. |
 
 > [!CAUTION]
 > Full speed (100 %) will skip the LEGO Piano (21323) gears. Keep the Speed at or near the default 50 % for that set.

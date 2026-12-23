@@ -54,6 +54,7 @@ class LegoPowerHub:
         self._lock = asyncio.Lock()
         self._running = False
         self._should_stay_connected = False
+        self._battery: int | None = None
         self._callbacks: set[Callable[[], None]] = set()
 
     @staticmethod
@@ -80,6 +81,11 @@ class LegoPowerHub:
     def is_running(self) -> bool:
         """Return True when the motor has been commanded to run."""
         return self._running and self.connected
+
+    @property
+    def battery(self) -> int | None:
+        """Return the last battery level (percent) the hub reported."""
+        return self._battery
 
     @property
     def should_stay_connected(self) -> bool:
@@ -190,6 +196,27 @@ class LegoPowerHub:
                     self.address,
                     exc_info=True,
                 )
+            else:
+                # Ask the hub to report its battery level now and whenever it
+                # changes (Hub Property 0x06, see lego.hub_property).
+                for operation in (
+                    lego.HUB_PROPERTY_OP_ENABLE_UPDATES,
+                    lego.HUB_PROPERTY_OP_REQUEST_UPDATE,
+                ):
+                    try:
+                        await client.write_gatt_char(
+                            LEGO_HUB_CHARACTERISTIC_UUID,
+                            lego.hub_property(
+                                lego.HUB_PROPERTY_BATTERY_VOLTAGE, operation
+                            ),
+                            response=False,
+                        )
+                    except (BleakError, asyncio.TimeoutError):
+                        _LOGGER.debug(
+                            "Could not request the battery level from %s",
+                            self.address,
+                            exc_info=True,
+                        )
 
         _LOGGER.debug("Connected to LEGO hub %s (%s)", self.name, self.address)
         self._notify()
@@ -264,7 +291,11 @@ class LegoPowerHub:
     def _handle_notification(self, _sender: int, data: bytearray) -> None:
         """Handle inbound notifications from the hub.
 
-        Notifications are currently only used to keep the link active; the
-        payloads (port info, hub alerts, etc.) are not yet interpreted.
+        Only the battery level (Hub Property 0x06) is interpreted; other
+        payloads (port info, hub alerts, etc.) just keep the link active.
         """
         _LOGGER.debug("Notification from %s: %s", self.address, data.hex())
+        battery = lego.parse_battery(bytes(data))
+        if battery is not None and battery != self._battery:
+            self._battery = battery
+            self._notify()
